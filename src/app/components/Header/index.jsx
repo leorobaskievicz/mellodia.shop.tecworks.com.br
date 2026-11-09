@@ -669,6 +669,27 @@ export default function Header({ children, menus = [], marcas = [] }) {
               </Typography>
             </ListSubheader>
 
+            <ListItem disablePadding key={`menu-mobile-marcas`}>
+              <Accordion sx={{ width: "100%", p: 0 }} elevation={0}>
+                <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`panel-marcas-content`} id={`panel-marcas-header`}>
+                  <ListItemText primary="Marcas" />
+                </AccordionSummary>
+                <AccordionDetails>
+                  {marcas.map((subItem) => (
+                    <ListItemButton
+                      key={`submenu-mobile-${Diversos.toSeoUrl(subItem.marca)}`}
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        router.push(`/marca/${Diversos.toSeoUrl(subItem.marca)}`);
+                      }}
+                    >
+                      <ListItemText primary={Diversos.capitalize(String(subItem.marca).toLowerCase())} />
+                    </ListItemButton>
+                  ))}
+                </AccordionDetails>
+              </Accordion>
+            </ListItem>
+
             <ListItem disablePadding key={`menu-mobile-promocoes-2`}>
               <ListItemButton
                 key={`submenu-mobile-promocoes-2`}
@@ -740,27 +761,6 @@ export default function Header({ children, menus = [], marcas = [] }) {
                   )}
                 </ListItem>
               ))}
-
-            <ListItem disablePadding key={`menu-mobile-marcas`}>
-              <Accordion sx={{ width: "100%", p: 0 }} elevation={0}>
-                <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`panel-marcas-content`} id={`panel-marcas-header`}>
-                  <ListItemText primary="Marcas" />
-                </AccordionSummary>
-                <AccordionDetails>
-                  {marcas.map((subItem) => (
-                    <ListItemButton
-                      key={`submenu-mobile-${Diversos.toSeoUrl(subItem.marca)}`}
-                      onClick={() => {
-                        setDrawerOpen(false);
-                        router.push(`/marca/${Diversos.toSeoUrl(subItem.marca)}`);
-                      }}
-                    >
-                      <ListItemText primary={Diversos.capitalize(String(subItem.marca).toLowerCase())} />
-                    </ListItemButton>
-                  ))}
-                </AccordionDetails>
-              </Accordion>
-            </ListItem>
 
             <ListSubheader sx={{ p: 1.5, mx: -2, bgcolor: "grey.100" }}>
               <Typography variant="h6" sx={{ fontSize: "0.9rem", fontWeight: "500" }}>

@@ -65,46 +65,6 @@ export default function NavbarClient({ menus = { menu: [] }, marcas = [] }) {
         container
       >
         <HorizontalScroll sx={{ p: 0, mx: "auto", width: "100%" }} noPadding>
-          <Box
-            key="menu-promocoes-1"
-            sx={{
-              position: "relative",
-              display: "inline-block",
-            }}
-          >
-            <Button
-              type="text"
-              color="dark"
-              size="small"
-              sx={{ ...styleContainerButton, height: "100%" }}
-              onClick={(e) => {
-                handleMenuItemClick(`/promocoes`);
-              }}
-            >
-              Promoções
-            </Button>
-          </Box>
-
-          <Box
-            key="menu-outlet-1"
-            sx={{
-              position: "relative",
-              display: "inline-block",
-            }}
-          >
-            <Button
-              type="text"
-              color="dark"
-              size="small"
-              sx={{ ...styleContainerButton, height: "100%" }}
-              onClick={(e) => {
-                handleMenuItemClick(`/outlet`);
-              }}
-            >
-              Outlet
-            </Button>
-          </Box>
-
           {marcas.length > 0 ? (
             <Box
               key="menu-marcas"
@@ -181,6 +141,46 @@ export default function NavbarClient({ menus = { menu: [] }, marcas = [] }) {
               )}
             </Box>
           ) : null}
+
+          <Box
+            key="menu-promocoes-1"
+            sx={{
+              position: "relative",
+              display: "inline-block",
+            }}
+          >
+            <Button
+              type="text"
+              color="dark"
+              size="small"
+              sx={{ ...styleContainerButton, height: "100%" }}
+              onClick={(e) => {
+                handleMenuItemClick(`/promocoes`);
+              }}
+            >
+              Promoções
+            </Button>
+          </Box>
+
+          <Box
+            key="menu-outlet-1"
+            sx={{
+              position: "relative",
+              display: "inline-block",
+            }}
+          >
+            <Button
+              type="text"
+              color="dark"
+              size="small"
+              sx={{ ...styleContainerButton, height: "100%" }}
+              onClick={(e) => {
+                handleMenuItemClick(`/outlet`);
+              }}
+            >
+              Outlet
+            </Button>
+          </Box>
 
           {menus.map((menu) => (
             <Box

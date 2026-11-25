@@ -151,10 +151,17 @@ export default function CheckoutFim() {
                       >
                         Abrir boleto
                       </Button>
-                      {state.pedido.boleto_vencimento && (
-                        <Typography variant="body2" sx={{ mb: 2 }}>
-                          Vencimento: {state.pedido.boleto_vencimento}
-                        </Typography>
+                      {state.pedido.boleto_email_url && (
+                        <Button
+                          variant="outlined"
+                          color="primary"
+                          href={state.pedido.boleto_email_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          sx={{ mb: 2, ml: 1 }}
+                        >
+                          Enviar por e-mail
+                        </Button>
                       )}
                     </>
                   ) : (

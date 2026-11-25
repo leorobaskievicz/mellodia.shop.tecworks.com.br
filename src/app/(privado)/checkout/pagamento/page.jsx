@@ -42,7 +42,7 @@ import {
   AccessTime as AccessTimeIcon,
 } from "@mui/icons-material";
 import { useSearchParams, redirect, usePathname, useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Fragment } from "react";
 import Image from "next/image";
 import { LinkOutlined } from "@mui/icons-material";
 import { PhoneIphone } from "@mui/icons-material";
@@ -1090,7 +1090,7 @@ function CheckoutPagamentoContent(props) {
             console.log("[boleto] partes da resposta:", boletoPartes);
 
             tmpOrder.boleto_url = boletoPartes[0];
-            tmpOrder.boleto_vencimento = boletoPartes[1] ?? null;
+            tmpOrder.boleto_email_url = boletoPartes[1] ?? null;
           }
         }
 
@@ -1814,7 +1814,7 @@ function CheckoutPagamentoContent(props) {
                   </Alert>
                 ) : (
                   state.freteOpcoes.map((row, index) => (
-                    <>
+                    <Fragment key={row.nome ?? index}>
                       <Paper
                         variant="outlined"
                         sx={{
@@ -1834,7 +1834,7 @@ function CheckoutPagamentoContent(props) {
                             ...state,
                             freteSelectedNome: row.nome,
                             freteSelectedPreco: row.preco,
-                            freteSelectedPrazo: row.prazoMax,
+                            freteSelectedPrazo: row.prazoMax ? row.prazoMax : row.prazo,
                           }));
 
                           Diversos.sendCartData(
@@ -1940,6 +1940,7 @@ function CheckoutPagamentoContent(props) {
                             (loja) =>
                               loja.fgEstoque && (
                                 <Paper
+                                  key={loja.lojaCodigo}
                                   variant="outlined"
                                   sx={{
                                     width: "90%",
@@ -1979,7 +1980,7 @@ function CheckoutPagamentoContent(props) {
                                     control={<Radio name="lojaSelected" checked={state.formFormaEntregaLoja === loja.lojaCodigo} />}
                                     label={
                                       <Box sx={{ display: "flex", alignItems: "center", width: "100%" }}>
-                                        <Typography variant="subtitle" color="text.secondary" sx={{ fontWeight: 600, fontSize: "1rem" }} key={loja.lojaCodigo}>
+                                        <Typography variant="subtitle" color="text.secondary" sx={{ fontWeight: 600, fontSize: "1rem" }}>
                                           {`Loja ${loja.lojaCodigo}`}
                                         </Typography>
                                       </Box>
@@ -2009,7 +2010,7 @@ function CheckoutPagamentoContent(props) {
                           )}
                         </>
                       ) : null}
-                    </>
+                    </Fragment>
                   ))
                 )}
               </Paper>

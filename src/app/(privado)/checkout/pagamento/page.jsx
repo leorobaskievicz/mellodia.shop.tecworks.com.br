@@ -1,8 +1,8 @@
 "use client";
 import Api from "@/app/lib/api";
 import { Diversos, PEDIDO_MINIMO } from "@/app/lib/diversos";
+import { getPrazosPagamento } from "@/app/lib/funcoes";
 import { useApp } from "@/app/context/AppContext";
-import { GoogleReCaptchaProvider, useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import {
   Box,
   Button,
@@ -113,7 +113,6 @@ function CheckoutPagamentoContent(props) {
   const router = useRouter();
   const { state: appState, dispatch } = useApp();
   const api = new Api();
-  const { executeRecaptcha } = useGoogleReCaptcha();
   const [modalPopUp, setModalPopUp] = useState(true);
   const [modalLinkPagamento, setModalLinkPagamento] = useState(false);
   const [state, setState] = useState({
@@ -123,6 +122,7 @@ function CheckoutPagamentoContent(props) {
     hasErrorTitle: null,
     hasErrorMsg: null,
     isLargeScreen: false,
+    isLoadingCustomer: true,
     customer: {
       receberNovidades: true,
       salvarEndereco: true,
@@ -131,7 +131,11 @@ function CheckoutPagamentoContent(props) {
       sobrenome: appState.usuario ? appState?.usuario?.nome?.split(" ")?.pop() ?? "" : "",
       email: appState.usuario ? appState?.usuario?.email ?? "" : "",
       cpf: appState.usuario ? appState?.usuario?.cpf ?? "" : "",
-      celular: appState.usuario ? appState?.usuario?.telefone || appState?.usuario?.celular || "" : "",
+      // `celular` na frente de propósito: é a coluna que o cliente edita em
+      // /perfil/editar/celular. Lendo `telefone` primeiro, a alteração dele
+      // ficava invisível aqui. Cadastro antigo só tem `telefone`, e o fallback
+      // cobre isso.
+      celular: appState.usuario ? appState?.usuario?.celular || appState?.usuario?.telefone || "" : "",
       cep: appState.usuario && appState?.usuario?.codigo ? "" : appState.cep ?? "",
       rua: "",
       numero: "",
@@ -181,11 +185,27 @@ function CheckoutPagamentoContent(props) {
     },
     loading: false,
     parcelaSelecionada: 1,
+    // Prazo de pagamento (condição de pagamento) do ERP. Loja B2B vende a
+    // prazo e quem escolhe é o cliente — sem isso o pedido chegava ao ERP com
+    // CONDPAG vazio e alguém preenchia à mão.
+    prazosPagamento: [],
+    isLoadingPrazos: true,
+    prazoSelecionado: "",
+    // Observação do cliente. Vai para admped1.OBS e de lá para o OBS do pedido
+    // no ERP — é o campo que o operador lê na separação.
+    observacao: "",
   });
+
+  const OBSERVACAO_MAX = 500;
+
+  // O prazo vale para boleto; Pix é pagamento imediato (à vista).
+  const prazoSeAplica = (formaPgto = state.formFormaPgtoCodigo) => Number(formaPgto) === 2;
+
+  const prazoPendente = () => prazoSeAplica() && !state.prazoSelecionado;
 
   const handleChangeStepMore = (nextStep) => {
     if (state.checkout1 || nextStep === 2) {
-      if (!state.customer || !state.customer.nome || !state.customer.email || !state.customer.cpf) {
+      if (!state.customer || !state.customer.nome || !state.customer.cpf) {
         dispatch({
           type: "SET_ALERT",
           payload: {
@@ -375,11 +395,14 @@ function CheckoutPagamentoContent(props) {
           ...state,
           customer: {
             ...state.customer,
+            codigo: data.msg.codigo,
+            nome: data.msg.nome || "",
             email: data.msg.email ?? "",
             cpf: data.msg.cpf ?? "",
             cep: data.msg.cep ?? "",
             rua: data.msg.rua ?? "",
-            celular: data.msg.telefone || data.msg.celular || "",
+            // Mesma ordem do estado inicial: o que o cliente editou vence.
+            celular: data.msg.celular || data.msg.telefone || "",
             numero: data.msg.numero ? String(data.msg.numero) : "",
             complemento: data.msg.complemento ?? "",
             bairro: data.msg.bairro ?? "",
@@ -581,25 +604,6 @@ function CheckoutPagamentoContent(props) {
       return false;
     }
 
-    // Validação reCAPTCHA invisível
-    if (!executeRecaptcha) {
-      setMsg("error", "Atenção", "Sistema de segurança não está pronto. Tente novamente.");
-      return 0;
-    }
-
-    let recaptchaToken;
-    try {
-      recaptchaToken = await executeRecaptcha("checkout_budget");
-      if (!recaptchaToken) {
-        setMsg("error", "Atenção", "Falha na validação de segurança. Tente novamente.");
-        return 0;
-      }
-    } catch (error) {
-      console.error("Erro no reCAPTCHA:", error);
-      setMsg("error", "Atenção", "Erro na validação de segurança. Tente novamente.");
-      return 0;
-    }
-
     if (getCartTotal() <= 0) {
       setMsg("error", "Atenção", "Valor total do carrinho inválido.");
       return 0;
@@ -631,17 +635,7 @@ function CheckoutPagamentoContent(props) {
     }
 
     if (!state.customer.cpf || (!Diversos.validateCPF(state.customer.cpf) && !Diversos.validateCNPJ(state.customer.cpf))) {
-      setMsg("error", "Atenção", "Por favor informe seu CPF.");
-      return 0;
-    }
-
-    if (!state.customer.email) {
-      setMsg("error", "Atenção", "Por favor informe seu E-MAIL.");
-      return 0;
-    }
-
-    if (!state.customer.celular) {
-      setMsg("error", "Atenção", "Por favor informe seu CELULAR.");
+      setMsg("error", "Atenção", "CPF/CNPJ do cadastro inválido. Entre em contato com a Mellodia.");
       return 0;
     }
 
@@ -673,7 +667,7 @@ function CheckoutPagamentoContent(props) {
       fgNovoLayout: true,
       cliente: state.customer.codigo,
       clienteDados: state.customer,
-      fgNovoCliente: true,
+      fgNovoCliente: false,
       items: [],
       formapg: state.formFormaPgtoCodigo,
       desconto,
@@ -699,7 +693,6 @@ function CheckoutPagamentoContent(props) {
       clearSaleSession: state.sessionUsuario,
       pix: null,
       repres: appState && appState.usuario && appState.usuario.vendedor && appState.usuario.vendedor.CODIGO ? appState.usuario.vendedor.CODIGO : state.vendedor,
-      recaptchaToken, // Token do reCAPTCHA para validação no backend
     };
 
     const tmpProdutos = [];
@@ -741,25 +734,6 @@ function CheckoutPagamentoContent(props) {
   const handleForm = async (event) => {
     event.preventDefault();
 
-    let recaptchaToken = null;
-    if (process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY !== "desenvolvimento") {
-      if (!executeRecaptcha) {
-        setMsg("error", "Atenção", "Sistema de segurança não está pronto. Tente novamente.");
-        return 0;
-      }
-      try {
-        recaptchaToken = await executeRecaptcha("checkout_budget");
-        if (!recaptchaToken) {
-          setMsg("error", "Atenção", "Falha na validação de segurança. Tente novamente.");
-          return 0;
-        }
-      } catch (error) {
-        console.error("Erro no reCAPTCHA:", error);
-        setMsg("error", "Atenção", "Erro na validação de segurança. Tente novamente.");
-        return 0;
-      }
-    }
-
     if (getCartTotal() <= 0) {
       setMsg("error", "Atenção", "Valor total do carrinho inválido.");
       return 0;
@@ -772,16 +746,6 @@ function CheckoutPagamentoContent(props) {
 
     if (appState.carrinho.length <= 0) {
       setMsg("error", "Atenção", "Seu carrinho está vazio.");
-      return 0;
-    }
-
-    if (!state.customer.email) {
-      setMsg("error", "Atenção", "Por favor informe seu E-MAIL.");
-      return 0;
-    }
-
-    if (!state.customer.celular) {
-      setMsg("error", "Atenção", "Por favor informe seu CELULAR.");
       return 0;
     }
 
@@ -802,7 +766,7 @@ function CheckoutPagamentoContent(props) {
         fgNovoLayout: true,
         cliente: state.customer.codigo,
         clienteDados: state.customer,
-        fgNovoCliente: true,
+        fgNovoCliente: false,
         items: [],
         formapg: state.formFormaPgtoCodigo,
         desconto: desconto ? desconto : 0,
@@ -828,8 +792,7 @@ function CheckoutPagamentoContent(props) {
         clearSaleSession: state.sessionUsuario,
         pix: null,
         repres: appState && appState.usuario && appState.usuario.vendedor && appState.usuario.vendedor.CODIGO ? appState.usuario.vendedor.CODIGO : state.vendedor,
-        recaptchaToken, // Token do reCAPTCHA para validação no backend
-      };
+        };
 
       const tmpProdutos = [];
 
@@ -864,25 +827,6 @@ function CheckoutPagamentoContent(props) {
   const handleFormPagamento = async (event) => {
     event.preventDefault();
 
-    let recaptchaToken = null;
-    if (process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY !== "desenvolvimento") {
-      if (!executeRecaptcha) {
-        setMsg("error", "Atenção", "Sistema de segurança não está pronto. Tente novamente.");
-        return 0;
-      }
-      try {
-        recaptchaToken = await executeRecaptcha("checkout_payment");
-        if (!recaptchaToken) {
-          setMsg("error", "Atenção", "Falha na validação de segurança. Tente novamente.");
-          return 0;
-        }
-      } catch (error) {
-        console.error("Erro no reCAPTCHA:", error);
-        setMsg("error", "Atenção", "Erro na validação de segurança. Tente novamente.");
-        return 0;
-      }
-    }
-
     if (getCartTotal() <= 0) {
       setMsg("error", "Atenção", "Valor total do carrinho inválido.");
       return 0;
@@ -914,17 +858,7 @@ function CheckoutPagamentoContent(props) {
     }
 
     if (!state.customer.cpf || (!Diversos.validateCPF(state.customer.cpf) && !Diversos.validateCNPJ(state.customer.cpf))) {
-      setMsg("error", "Atenção", "Por favor informe seu CPF.");
-      return 0;
-    }
-
-    if (!state.customer.email) {
-      setMsg("error", "Atenção", "Por favor informe seu E-MAIL.");
-      return 0;
-    }
-
-    if (!state.customer.celular) {
-      setMsg("error", "Atenção", "Por favor informe seu CELULAR.");
+      setMsg("error", "Atenção", "CPF/CNPJ do cadastro inválido. Entre em contato com a Mellodia.");
       return 0;
     }
 
@@ -940,6 +874,10 @@ function CheckoutPagamentoContent(props) {
       return 0;
     }
 
+    if (prazoPendente()) {
+      setMsg("error", "Atenção", "Selecione o prazo de pagamento.");
+      return 0;
+    }
 
     setState((state) => ({
       ...state,
@@ -961,7 +899,7 @@ function CheckoutPagamentoContent(props) {
       fgNovoLayout: true,
       cliente: state.customer.codigo,
       clienteDados: state.customer,
-      fgNovoCliente: true,
+      fgNovoCliente: false,
       items: [],
       formapg: state.formFormaPgtoCodigo,
       desconto,
@@ -984,10 +922,14 @@ function CheckoutPagamentoContent(props) {
         },
       ],
       pagseguroSenderHash: state.pagseguroSenderHash,
+      // Prazo de pagamento (condição de pagamento) escolhido pelo cliente.
+      // O backend confere contra a tabprazo do ERP antes de gravar em CONDPAG.
+      condpag: prazoSeAplica() ? state.prazoSelecionado : "",
+      // Observação do pedido. O backend limpa e limita antes de gravar.
+      obs: state.observacao.trim(),
       clearSaleSession: state.sessionUsuario,
       pix: null,
       repres: appState && appState.usuario && appState.usuario.vendedor && appState.usuario.vendedor.CODIGO ? appState.usuario.vendedor.CODIGO : state.vendedor,
-      recaptchaToken, // Token do reCAPTCHA para validação no backend
     };
 
     const tmpProdutos = [];
@@ -1436,6 +1378,12 @@ function CheckoutPagamentoContent(props) {
               </Alert>
             )}
 
+            {/* Sem isso o botão fica cinza e ninguém sabe o porquê — o
+                seletor de prazo está na outra coluna. */}
+            {prazoPendente() && !state.isLoadingPrazos && (
+              <Alert severity="info">Selecione o prazo de pagamento para finalizar.</Alert>
+            )}
+
             <Divider />
 
             <Button
@@ -1444,7 +1392,7 @@ function CheckoutPagamentoContent(props) {
               fullWidth
               // onClick={state.isLargeScreen ? handleForm : () => (window.location.href = "#login-btn-checkout")}
               onClick={handleFormPagamento}
-              disabled={state.formIsLoading || getCartTotal() < PEDIDO_MINIMO}
+              disabled={state.formIsLoading || state.isLoadingCustomer || getCartTotal() < PEDIDO_MINIMO || prazoPendente()}
               sx={{
                 py: 1.5,
                 fontSize: "1.1rem",
@@ -1493,6 +1441,28 @@ function CheckoutPagamentoContent(props) {
       </Paper>
     );
   };
+
+  // Prazos de pagamento do ERP. Carrega uma vez; a lista é cadastro da loja e
+  // não muda com o carrinho. Lista vazia não bloqueia a tela: o aviso explica
+  // que falta cadastro, em vez de deixar o cliente num campo morto.
+  useEffect(() => {
+    let ativo = true;
+
+    getPrazosPagamento().then((prazos) => {
+      if (!ativo) return;
+
+      setState((state) => ({
+        ...state,
+        prazosPagamento: prazos,
+        isLoadingPrazos: false,
+        prazoSelecionado: prazos.length === 1 ? prazos[0].descricao : state.prazoSelecionado,
+      }));
+    });
+
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   useEffect(() => {
     console.log("[CEP useEffect] cep atual:", state.customer.cep);
@@ -2112,8 +2082,49 @@ function CheckoutPagamentoContent(props) {
                   <Box sx={{ mt: 3 }}>
                     <Grid container spacing={2}>
                       <Grid item xs={12}>
+                        <Typography variant="h6" gutterBottom>
+                          Prazo de Pagamento *
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" gutterBottom>
+                          Em quantos dias após a emissão você vai pagar. Prazo com barra indica parcelas (ex.: 28/35/42 = três boletos).
+                        </Typography>
+
+                        {state.isLoadingPrazos ? (
+                          <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1 }} />
+                        ) : state.prazosPagamento.length <= 0 ? (
+                          <Alert severity="warning">
+                            Não foi possível carregar os prazos de pagamento. Entre em contato com a Mellodia para concluir o pedido.
+                          </Alert>
+                        ) : (
+                          <FormControl fullWidth size="small">
+                            <InputLabel id="prazo-pagamento-label">Prazo de pagamento</InputLabel>
+                            <Select
+                              labelId="prazo-pagamento-label"
+                              label="Prazo de pagamento"
+                              value={state.prazoSelecionado}
+                              disabled={state.formIsLoading}
+                              onChange={(e) => setState((state) => ({ ...state, prazoSelecionado: e.target.value }))}
+                            >
+                              {state.prazosPagamento.map((prazo) => (
+                                <MenuItem key={prazo.codigo} value={prazo.descricao}>
+                                  {prazo.descricao.indexOf("/") > -1
+                                    ? `${prazo.descricao} dias (${prazo.descricao.split("/").length}x)`
+                                    : `${prazo.descricao} dias`}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                          </FormControl>
+                        )}
+                      </Grid>
+
+                      <Grid item xs={12}>
+                        {/* O boleto emitido no checkout ainda vence em 2 dias
+                            (api.tecworks, parâmetro fixo no backend) — o prazo
+                            escolhido vai para o pedido e é a Mellodia que
+                            confirma os vencimentos. Não prometer data aqui
+                            enquanto as duas coisas não estiverem ligadas. */}
                         <Alert severity="info" sx={{ fontWeight: 600 }}>
-                          O boleto é emitido na próxima tela, com vencimento em 2 dias. O pedido é separado após a confirmação do pagamento.
+                          O boleto é emitido na próxima tela. O prazo escolhido fica registrado no pedido e a Mellodia confirma as datas de vencimento. O pedido é separado após a confirmação do pagamento.
                         </Alert>
                       </Grid>
                     </Grid>
@@ -2133,6 +2144,33 @@ function CheckoutPagamentoContent(props) {
                 )}
               </Paper>
 
+              <Divider sx={{ my: 3 }} />
+
+              {/* Observação do pedido. Vale para qualquer forma de pagamento. */}
+              <Paper elevation={0} sx={{ py: 0 }}>
+                <Typography variant="h6" gutterBottom>
+                  Observação do pedido
+                </Typography>
+                <Typography variant="body2" color="text.secondary" gutterBottom>
+                  Opcional. O que você escrever aqui aparece no pedido para a equipe de separação.
+                </Typography>
+
+                <TextField
+                  fullWidth
+                  multiline
+                  minRows={3}
+                  maxRows={8}
+                  variant="outlined"
+                  size="small"
+                  placeholder="Ex.: entregar após as 14h, falar com o Carlos na recepção"
+                  value={state.observacao}
+                  disabled={state.formIsLoading}
+                  inputProps={{ maxLength: OBSERVACAO_MAX }}
+                  helperText={`${state.observacao.length}/${OBSERVACAO_MAX} caracteres`}
+                  onChange={(e) => setState((state) => ({ ...state, observacao: e.target.value.slice(0, OBSERVACAO_MAX) }))}
+                />
+              </Paper>
+
               <Divider sx={{ mt: 5, borderWidth: 0 }} />
 
               <Paper elevation={0} sx={{ py: 0 }}>
@@ -2147,7 +2185,7 @@ function CheckoutPagamentoContent(props) {
                 size="large"
                 fullWidth
                 onClick={handleFormPagamento}
-                disabled={state.formIsLoading || getCartTotal() < PEDIDO_MINIMO}
+                disabled={state.formIsLoading || state.isLoadingCustomer || getCartTotal() < PEDIDO_MINIMO || prazoPendente()}
                 sx={{
                   py: 1.5,
                   fontSize: "1.1rem",
@@ -2278,18 +2316,5 @@ function CheckoutPagamentoContent(props) {
 }
 
 export default function CheckoutPagamento(props) {
-  const reCaptchaKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY || "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"; // Chave de teste do Google
-
-  return (
-    <GoogleReCaptchaProvider
-      reCaptchaKey={reCaptchaKey}
-      scriptProps={{
-        async: true,
-        defer: true,
-        appendTo: "head",
-      }}
-    >
-      <CheckoutPagamentoContent {...props} />
-    </GoogleReCaptchaProvider>
-  );
+  return <CheckoutPagamentoContent {...props} />;
 }

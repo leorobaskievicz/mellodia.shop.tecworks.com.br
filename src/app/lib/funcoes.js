@@ -463,6 +463,28 @@ async function getFrete(cep, produtos) {
   }
 }
 
+/**
+ * Prazos de pagamento (condição de pagamento) cadastrados no ERP, para o
+ * cliente B2B escolher no checkout. A lista já vem filtrada e ordenada pelo
+ * backend — só prazos em dias, sem os rótulos textuais da tabela do ERP.
+ */
+async function getPrazosPagamento() {
+  const myapi = new Api();
+
+  try {
+    const data = await myapi.get(`/prazos-pagamento`);
+
+    if (!data || !data.status || !Array.isArray(data.msg)) {
+      throw new Error(`Nenhum prazo de pagamento localizado`);
+    }
+
+    return data.msg;
+  } catch (e) {
+    console.log(e.message);
+    return [];
+  }
+}
+
 async function getDepoimentos(produto) {
   const myapi = new Api();
 
@@ -767,6 +789,7 @@ export {
   getKits,
   getVariacoes,
   getFrete,
+  getPrazosPagamento,
   getDepoimentos,
   getMarcas,
   getProdutoByMarca,

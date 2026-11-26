@@ -304,12 +304,15 @@ function MeuCadastro() {
                       <TextField
                         fullWidth
                         label="Celular"
-                        value={state.customer.telefone || "-"}
+                        value={state.customer.celular || state.customer.telefone || ""}
                         InputProps={{
                           readOnly: true,
                         }}
                         variant="outlined"
                       />
+                      <Button component={Link} href="/perfil/editar/celular" size="small" startIcon={<EditIcon />}>
+                        Alterar celular
+                      </Button>
                     </Grid>
                   </Grid>
                 </Paper>
